@@ -472,10 +472,9 @@ needs an `/etc/hosts` entry any more.
   LAN-only, so GitHub cannot reach it). Either set `timeout.reconciliation: 60s` in
   `argocd-cm`, or keep using the `refresh=hard` annotation in CLAUDE.md. Deliberately left
   as-is
-- `StatefulSet/homecal-db` reads permanently **OutOfSync** in Argo — a known normalization
-  gap on `volumeClaimTemplates` (`kubectl diff` is empty; a sync applies nothing). Harmless,
-  but it masks real drift; fix with an `ignoreDifferences` rule on the Application in
-  arch-infra
+- ✅ Fixed 2026-12-10: `StatefulSet/homecal-db` read permanently **OutOfSync** in Argo. Argo CD
+  now uses server-side diff for every app (arch-infra, `bootstrap/argocd`), so an OutOfSync
+  that stays is real drift
 - Optional: backup job for the cluster PVC (parity with the old docker volume, which also
   had none)
 
