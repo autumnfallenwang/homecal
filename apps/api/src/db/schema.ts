@@ -45,10 +45,21 @@ export const users = pgTable("users", {
   // with "speaker", every reminder of their events also plays on the speakers
   // that serve them. The default keeps today's behaviour (email + push).
   reminderDelivery: text().array().notNull().default(["email", "push"]),
+  // Phase 27 — family members sign in to homeportal. Its ID for the person this
+  // row is; null for a service account, and for a member the portal doesn't list.
+  personId: uuid().unique("users_person_id_unique"),
+  // Phase 27 — false when the portal no longer gives this member the calendar
+  // (or has paused them): hidden from pickers, no reminders or digests. Nothing
+  // is deleted — deleting a member would delete their events.
+  active: boolean().notNull().default(true),
   createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
+// Better Auth's tables. Since Phase 27 nothing reads sessions, accounts or
+// verifications (people sign in to homeportal); they stay one release so the
+// old image can come back, and the cleanup release drops them. apikeys stays:
+// homecal checks its own keys (services/api-keys.ts).
 export const sessions = pgTable("sessions", {
   id: uuid().primaryKey().defaultRandom(),
   userId: uuid()

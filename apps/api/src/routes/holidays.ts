@@ -1,10 +1,8 @@
 import { holidaysQuerySchema } from "@homecal/shared";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
+import type { Session } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { getHolidays, listCountries } from "../services/holidays.js";
-
-type Session = typeof auth.$Infer.Session;
 
 export const holidaysApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention

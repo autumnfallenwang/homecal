@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import type { ServiceAccount, ServiceApiKey } from "@/hooks/use-service-accounts";
-import { authClient } from "@/lib/auth-client";
 import { copyText, selectElementText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 
@@ -293,20 +292,17 @@ export function ServiceAccountDrawer({ service, onClose, onSaved }: ServiceAccou
         const updates: Record<string, unknown> = {};
         if (name !== existing.user.name) updates.name = name;
         if (color !== existing.user.color) updates.color = color;
+        if ((existing.user.role === "admin") !== isAdmin) updates.role = isAdmin ? "admin" : "user";
+        // Paused: its keys stop working until it's resumed.
+        if ((existing.user.banned !== true) !== isActive) updates.active = isActive;
         if (Object.keys(updates).length > 0) {
-          await authClient.admin.updateUser({ userId, data: updates });
-        }
-        if ((existing.user.role === "admin") !== isAdmin) {
-          await authClient.admin.setRole({ userId, role: isAdmin ? "admin" : "user" });
-        }
-        const wasActive = existing.user.banned !== true;
-        if (wasActive && !isActive) {
-          await authClient.admin.banUser({
-            userId,
-            banReason: "Service account paused",
+          const res = await fetch(`/api/admin/service-accounts/${userId}`, {
+            method: "PATCH",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(updates),
           });
-        } else if (!wasActive && isActive) {
-          await authClient.admin.unbanUser({ userId });
+          if (!res.ok) throw new Error(`Save failed (${res.status})`);
         }
         onSaved();
         onClose();
@@ -326,7 +322,11 @@ export function ServiceAccountDrawer({ service, onClose, onSaved }: ServiceAccou
     }
     setSaving(true);
     try {
-      await authClient.admin.removeUser({ userId: existing.user.id });
+      const res = await fetch(`/api/admin/service-accounts/${existing.user.id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (!res.ok) throw new Error(`Delete failed (${res.status})`);
       onSaved();
       onClose();
     } catch (err) {

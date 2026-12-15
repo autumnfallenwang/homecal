@@ -9,7 +9,8 @@ import { MonthGrid } from "@/components/calendar/month-grid";
 import { MonthGridSkeleton } from "@/components/calendar/month-grid-skeleton";
 import { TodayView } from "@/components/calendar/today-view";
 import { WeekGrid } from "@/components/calendar/week-grid";
-import { useAuthRedirect } from "@/hooks/use-auth-redirect";
+import { SessionScreen } from "@/components/session-screen";
+import { type Me, useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { type CalendarEvent, useEvents } from "@/hooks/use-events";
 import { useHolidays } from "@/hooks/use-holidays";
 import { useMembers } from "@/hooks/use-members";
@@ -45,8 +46,19 @@ function loadInitialView(): CalendarView {
   return "today";
 }
 
+/**
+ * Phase 27: the calendar mounts only once the portal has said who is signed
+ * in, so its data loads never run signed out — and after waiting out a portal
+ * outage they run fresh, rather than keeping what failed while it was down.
+ */
 export default function HomePage() {
-  const { session, isPending } = useAuthRedirect(true);
+  const { session, gate } = useAuthRedirect(true);
+  if (gate) return <SessionScreen gate={gate} />;
+  if (!session) return null;
+  return <CalendarPage session={session} />;
+}
+
+function CalendarPage({ session }: { session: { user: Me } }) {
   const [view, setView] = useState<CalendarView>(loadInitialView);
   const [{ year, month }, setYearMonth] = useState(currentYearMonth);
   const [weekAnchor, setWeekAnchor] = useState(() => new Date());
@@ -214,9 +226,8 @@ export default function HomePage() {
   );
 
   const handleOnlyMe = useCallback(() => {
-    if (!session?.user?.id) return;
     setVisibleMemberIds(new Set([session.user.id]));
-  }, [session?.user?.id]);
+  }, [session.user.id]);
 
   const handleEveryone = useCallback(() => {
     setVisibleMemberIds(new Set(members.map((m) => m.id)));
@@ -319,10 +330,6 @@ export default function HomePage() {
     setDialogDate(date);
   }, []);
 
-  if (isPending || !session) {
-    return null;
-  }
-
   return (
     <div className="flex h-screen flex-col">
       <CalendarHeader
@@ -332,6 +339,7 @@ export default function HomePage() {
         userEmail={session.user.email}
         userColor={session.user.color ?? undefined}
         userRole={session.user.role ?? undefined}
+        portalUrl={session.user.portalUrl}
         onPrev={handlePrev}
         onNext={handleNext}
         onToday={handleToday}

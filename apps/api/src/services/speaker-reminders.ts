@@ -85,7 +85,8 @@ export async function reminderScheduleFor(
     })
     .from(eventAssignees)
     .innerJoin(users, eq(eventAssignees.userId, users.id))
-    .where(inArray(eventAssignees.eventId, eventIds));
+    // Phase 27: not members the portal no longer gives the calendar.
+    .where(and(inArray(eventAssignees.eventId, eventIds), eq(users.active, true)));
   const served = new Set(
     (
       await db

@@ -1,7 +1,6 @@
 import { createReminderSchema } from "@homecal/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import {
   eventLogs,
@@ -10,9 +9,7 @@ import {
   events,
   householdDevices,
 } from "../db/schema.js";
-import { requireAuth } from "../middleware/auth.js";
-
-type Session = typeof auth.$Infer.Session;
+import { requireAuth, type Session } from "../middleware/auth.js";
 
 export const remindersApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention

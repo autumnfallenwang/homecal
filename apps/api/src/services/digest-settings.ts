@@ -52,7 +52,9 @@ export function getDigestRecipients(): Promise<{ id: string; email: string }[]> 
   return db
     .select({ id: users.id, email: users.email })
     .from(users)
-    .where(and(eq(users.receivesDailyDigest, true), eq(users.isService, false)));
+    .where(
+      and(eq(users.receivesDailyDigest, true), eq(users.isService, false), eq(users.active, true)),
+    );
 }
 
 /**

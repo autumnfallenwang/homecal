@@ -1,24 +1,18 @@
+import { PortalUnavailable } from "@homeportal/client";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import type { auth } from "../auth.js";
-import { isRateLimitError } from "../lib/auth-errors.js";
+import { portalClient } from "../lib/portal.js";
 import { renderDashError } from "../services/dash.js";
-
-type Session = typeof auth.$Infer.Session;
+import { type Session, sessionFromKey, sessionFromPerson } from "./auth.js";
 
 /**
  * Auth gate for the e-ink dashboard (Phase 22).
  *
- * Identical to `requireAuth` except it additionally accepts the API key in a
- * `?key=` query parameter. A wall-mounted e-reader can only ever supply a URL
- * — its browser cannot set an `x-api-key` header, and its Better Auth session
- * cookie would expire weekly, which is not something you can re-enter on an
- * e-ink keyboard behind a picture frame.
- *
- * The key is copied into the header the `apiKey` plugin already understands,
- * so key issuance, scoping and revocation all stay in the existing
- * service-account flow — no parallel token store.
+ * Like `requireAuth`, except it also accepts the API key in a `?key=` query
+ * parameter. A wall-mounted e-reader can only ever supply a URL — its browser
+ * cannot set an `x-api-key` header, and a sign-in would expire, which is not
+ * something you can re-enter on an e-ink keyboard behind a picture frame.
  *
  * Trade-off, deliberately accepted and confined to this one read-only route:
  * a secret in a URL is weaker than one in a header. It can leak via browser
@@ -26,7 +20,7 @@ type Session = typeof auth.$Infer.Session;
  * `requestLog` records `c.req.path`, which excludes the query string, so the
  * key does not reach our logs — but a fronting proxy may still capture it.
  * Use a dedicated service account for the display and revoke it if the device
- * is lost. Cookie and bearer auth still work here unchanged.
+ * is lost. A family member signed in to the portal can open it too (Phase 27).
  */
 /**
  * Fail as HTML that retries itself. A JSON body would strand the wall display
@@ -42,27 +36,19 @@ export const requireDashAuth = createMiddleware<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention
   Variables: { user: Session["user"]; session: Session["session"] };
 }>(async (c, next) => {
-  const { auth: authInstance } = await import("../auth.js");
-
-  const headers = new Headers(c.req.raw.headers);
-  const key = c.req.query("key");
   // An explicit header always wins over the query parameter.
-  if (key && !headers.has("x-api-key")) {
-    headers.set("x-api-key", key);
-  }
-
-  // Better Auth throws `APIError` for an invalid/expired/disabled key; treat
-  // it as an auth failure rather than letting it surface as a 500. A quota
-  // error is not an auth failure though — report it as 429 so an exhausted
-  // key is distinguishable from a bad one.
-  let session: Awaited<ReturnType<typeof authInstance.api.getSession>>;
-  try {
-    session = await authInstance.api.getSession({ headers });
-  } catch (err) {
-    if (isRateLimitError(err)) {
-      return dashError(c, 429, "Too many requests");
+  const key = c.req.header("x-api-key") ?? c.req.query("key");
+  let session: Session | null = null;
+  if (key !== undefined) {
+    session = await sessionFromKey(key);
+  } else {
+    try {
+      const result = await portalClient().check(c.req.header("cookie"));
+      if (result.status === "ok") session = await sessionFromPerson(result.person);
+    } catch (err) {
+      if (err instanceof PortalUnavailable) return dashError(c, 503, "Sign-in isn't answering");
+      throw err;
     }
-    return dashError(c, 401, "Not authorised");
   }
   if (!session) {
     return dashError(c, 401, "Not authorised");

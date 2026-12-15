@@ -5,7 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  LogOut,
+  LayoutGrid,
   Plus,
   Settings,
   ShieldCheck,
@@ -43,7 +43,6 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCountries } from "@/hooks/use-countries";
 import { usePreferences } from "@/hooks/use-preferences";
-import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 import { QuickAddPopover } from "./quick-add-popover";
 
@@ -63,6 +62,8 @@ interface CalendarHeaderProps {
   onImageInput?: (image: string, mimeType: string) => Promise<boolean>;
   onIcsImport?: (icsData: string) => Promise<{ imported: number; skipped: number }>;
   onProfileSaved?: () => void;
+  /** The family portal's address (Phase 27): account changes and signing out happen there. */
+  portalUrl?: string;
   smartInputLoading?: boolean;
   imageInputLoading?: boolean;
 }
@@ -96,6 +97,7 @@ export function CalendarHeader({
   userEmail,
   userColor,
   userRole,
+  portalUrl,
   onPrev,
   onNext,
   onToday,
@@ -112,10 +114,7 @@ export function CalendarHeader({
   const { theme, setTheme } = useTheme();
   const icsInputRef = useRef<HTMLInputElement>(null);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [profileEmail, setProfileEmail] = useState(userEmail ?? "");
   const [profileColor, setProfileColor] = useState(userColor ?? "#3b82f6");
-  const [profilePassword, setProfilePassword] = useState("");
-  const [profileCurrentPassword, setProfileCurrentPassword] = useState("");
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
 
@@ -143,10 +142,7 @@ export function CalendarHeader({
   const initial = userName.trim().charAt(0).toUpperCase() || "·";
 
   function openProfile() {
-    setProfileEmail(userEmail ?? "");
     setProfileColor(userColor ?? "#3b82f6");
-    setProfilePassword("");
-    setProfileCurrentPassword("");
     setProfileError(null);
     setHolidayDraft(prefs.holidayCountries);
     setCountrySearch("");
@@ -159,23 +155,13 @@ export function CalendarHeader({
     setProfileSaving(true);
     try {
       if (profileColor !== userColor) {
-        const res = await authClient.updateUser({ color: profileColor });
-        if (res.error) throw new Error(res.error.message ?? "Failed to update color");
-      }
-      if (profileEmail !== userEmail) {
-        const res = await authClient.changeEmail({ newEmail: profileEmail });
-        if (res.error) throw new Error(res.error.message ?? "Failed to change email");
-      }
-      if (profilePassword) {
-        if (!profileCurrentPassword) {
-          throw new Error("Enter your current password to set a new one");
-        }
-        const res = await authClient.changePassword({
-          newPassword: profilePassword,
-          currentPassword: profileCurrentPassword,
-          revokeOtherSessions: false,
+        const res = await fetch("/api/v1/users/me", {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ color: profileColor }),
         });
-        if (res.error) throw new Error(res.error.message ?? "Failed to change password");
+        if (!res.ok) throw new Error("Failed to update color");
       }
       const holidayChanged =
         holidayDraft.length !== prefs.holidayCountries.length ||
@@ -185,7 +171,7 @@ export function CalendarHeader({
       }
       setProfileOpen(false);
       onProfileSaved?.();
-      if (profileColor !== userColor || profileEmail !== userEmail || profilePassword) {
+      if (profileColor !== userColor) {
         window.location.reload();
       }
     } catch (err) {
@@ -195,10 +181,8 @@ export function CalendarHeader({
     }
   }
 
-  const handleSignOut = async () => {
-    await authClient.signOut();
-    router.push("/login");
-  };
+  // Phase 27: everyone signs in to the family portal; signing out is there.
+  const portalHome = portalUrl ?? "http://homeportal.arch.internal";
 
   const handleExport = () => {
     window.location.href = "/api/events/export.ics";
@@ -312,9 +296,11 @@ export function CalendarHeader({
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
-              <LogOut className="h-4 w-4" />
-              Sign out
+            <DropdownMenuItem asChild>
+              <a href={portalHome}>
+                <LayoutGrid className="h-4 w-4" />
+                Back to the portal
+              </a>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -400,61 +386,30 @@ export function CalendarHeader({
             <DialogTitle className="font-display text-2xl font-light tracking-tight">
               Account settings
             </DialogTitle>
-            <DialogDescription>Update your email, color, or password.</DialogDescription>
+            <DialogDescription>
+              Your color and holidays. Your name, email and password are the portal's.
+            </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleProfileSubmit} className="flex flex-col gap-5">
             <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
               <div className="flex flex-col gap-5">
                 <div className="flex flex-col gap-1.5">
-                  <Label
-                    htmlFor="profile-email"
-                    className="font-display text-xs italic tracking-wide text-muted-foreground"
+                  <span className="font-display text-xs italic tracking-wide text-muted-foreground">
+                    Signed in as
+                  </span>
+                  <span className="text-sm">
+                    {userName}
+                    {userEmail ? (
+                      <span className="text-muted-foreground"> · {userEmail}</span>
+                    ) : null}
+                  </span>
+                  <a
+                    href={`${portalHome}/account`}
+                    className="text-sm text-primary underline-offset-4 hover:underline"
                   >
-                    Email
-                  </Label>
-                  <Input
-                    id="profile-email"
-                    type="email"
-                    value={profileEmail}
-                    onChange={(e) => setProfileEmail(e.target.value)}
-                    required
-                  />
+                    Change your name, email or password in the portal
+                  </a>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    htmlFor="profile-password"
-                    className="font-display text-xs italic tracking-wide text-muted-foreground"
-                  >
-                    New password
-                  </Label>
-                  <Input
-                    id="profile-password"
-                    type="password"
-                    value={profilePassword}
-                    onChange={(e) => setProfilePassword(e.target.value)}
-                    placeholder="Leave blank to keep current"
-                    minLength={8}
-                    autoComplete="new-password"
-                  />
-                </div>
-                {profilePassword && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      htmlFor="profile-current-password"
-                      className="font-display text-xs italic tracking-wide text-muted-foreground"
-                    >
-                      Current password
-                    </Label>
-                    <Input
-                      id="profile-current-password"
-                      type="password"
-                      value={profileCurrentPassword}
-                      onChange={(e) => setProfileCurrentPassword(e.target.value)}
-                      placeholder="Required to change password"
-                      autoComplete="current-password"
-                    />
-                  </div>
-                )}
               </div>
 
               <div className="flex flex-col gap-1.5">

@@ -6,8 +6,9 @@
 # all in one release. Helper templates take a (dict "context" . "component" "X")
 # argument so each workload gets its own labels + selectors.
 
-# Real secrets (DATABASE_URL, BETTER_AUTH_SECRET, EMAIL_PASSWORD, APNS_PRIVATE_KEY,
-# POSTGRES_PASSWORD) live in this Secret, created out-of-band before deploy:
+# Real secrets (DATABASE_URL, HOMEPORTAL_APP_SECRET, EMAIL_PASSWORD, APNS_PRIVATE_KEY,
+# POSTGRES_PASSWORD, and BETTER_AUTH_SECRET until the Phase 27 cleanup) live in
+# this Secret, created out-of-band before deploy:
 #   kubectl create namespace homecal
 #   kubectl create secret generic homecal-secrets -n homecal --from-env-file=./secrets.env
 # Move to Sealed Secrets later as a no-downtime env-source swap.
@@ -36,6 +37,10 @@ api:
   # APNS_PRIVATE_KEY) are wired via secretKeyRef in deployment-api.yaml.
   env:
     API_PORT: "52001"
+    # ⚠️ BETTER_AUTH_URL and COOKIE_DOMAIN: before Phase 27 only (family members
+    # sign in to homeportal now, whose cookie is already set for .arch.internal).
+    # The old image needs them while Argo CD applies this chart ahead of the tag
+    # bump; the cleanup release removes both.
     BETTER_AUTH_URL: http://homecal-api.arch.internal
     CORS_ORIGINS: http://homecal.arch.internal
     # Scopes the Better Auth session cookie to Domain=.arch.internal so it

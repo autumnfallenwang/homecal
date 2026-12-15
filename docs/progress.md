@@ -399,6 +399,18 @@ Plan and design decisions in [design-plan.md](design-plan.md); device findings i
 registered the speaker on the Devices tab → `tools/install.sh` replaced the POC agent with v1.0.0 → first sync, status online (battery, Wi-Fi, version shown) and volumes applied → Say now from the drawer played (21 s on the first one, the phone was still on its 60 s cadence) → a 12:08 wake-up made in the UI rang at 12:08:00 (`routine_runs` ok, Nov 11 Veterans Day skipped, briefing read the afternoon event) → an event made in the event dialog with a 15-min **Speaker** reminder rang at 12:10:00 and was stamped sent → self-update to a temporary 1.0.1 and back by pinning 1.0.0 in the drawer (same PID, `.prev` kept) → the P3 watchdog run above. The routine was deleted afterwards and the phone's schedule confirmed empty. **Not yet deployed**: the phone points at the dev API until this ships; then register it in prod and re-run `tools/install.sh` with the prod URL and key.
 
 
+## Phase 27: Family members sign in through homeportal
+
+| # | Task | Status | Notes |
+|---|------|--------|-------|
+| 167 | Schema | ✅ Done | `users.personId`, `users.active`; additive `0017_people_in_portal`, ran on a copy of the live data |
+| 168 | API | ✅ Done | Portal check + member rows, own `hc_` key check and minting, family sync (boot + 5 min), `/users/me`, `/admin/members`, service-account PATCH/DELETE; inactive members get no reminders; Better Auth removed |
+| 169 | Web | ✅ Done | Session gate, account dialog, Family tab + member drawer, service-account drawer, `/login` and `/register` redirect |
+| 170 | Tests | ✅ Done | Stand-in portal in every file (`tests/helpers/portal.ts`); suite **595 passing / 44 files**; 8 of 10 mutations caught, the other 2 change no behaviour |
+| 171 | Cleanup release | Not started | After the move is in use: drop Better Auth's tables and columns, `BETTER_AUTH_*`, `COOKIE_DOMAIN` |
+
+**End to end, 2026-12-15**, on a restored copy of the live database (emails swapped, email and the LLM off) against homeportal built from its tree: the sync linked every member by email at boot with their row IDs and the portal's roles, service accounts untouched; an admin signed in through the portal and back, with every event and member; a member reached the calendar but not admin; a person without access got "No access"; the speaker's sync and the wall display's `?key=` worked with their stored key rows, and kept working with the portal down; pausing the display's service account in the UI stopped its key and resuming restored it; taking a member's access away in the portal hid them (events and assignments kept) and giving it back restored them; the portal down → "Sign-in isn't answering", then the page came back with its data; signing out in the portal ended the calendar too.
+
 ## Backlog (deferred)
 
 | Item | Notes |

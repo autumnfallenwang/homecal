@@ -1,11 +1,8 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { series } from "../db/schema.js";
-import { requireAuth } from "../middleware/auth.js";
-
-type Session = typeof auth.$Infer.Session;
+import { requireAuth, type Session } from "../middleware/auth.js";
 
 export const seriesApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention

@@ -4,7 +4,7 @@ Smart family calendar — Turborepo monorepo with Hono API + Next.js frontend + 
 
 ## Stack
 
-Turborepo + pnpm | Hono + Zod (API) | Next.js App Router (Web) | Swift + SwiftUI (iOS) | PostgreSQL + Drizzle | Better Auth | Vitest + Biome | SwiftLint
+Turborepo + pnpm | Hono + Zod (API) | Next.js App Router (Web) | Swift + SwiftUI (iOS) | PostgreSQL + Drizzle | homeportal sign-in (`@homeportal/client`) + own `hc_` keys | Vitest + Biome | SwiftLint
 
 ## Structure
 
@@ -84,7 +84,7 @@ kubectl -n homecal exec homecal-db-0 -- psql -U homecal -d homecal_prod
 
 Secrets (`homecal-secrets` k8s Secret, namespace `homecal`):
 - Created via `scripts/create-cluster-secret.sh` from `cluster-secrets.env` (gitignored, root)
-- Holds DATABASE_URL, POSTGRES_PASSWORD, BETTER_AUTH_SECRET, EMAIL_FROM, EMAIL_PASSWORD, APNS_PRIVATE_KEY
+- Holds DATABASE_URL, POSTGRES_PASSWORD, HOMEPORTAL_APP_SECRET (Phase 27: the family list), EMAIL_FROM, EMAIL_PASSWORD, APNS_PRIVATE_KEY, and BETTER_AUTH_SECRET until the Phase 27 cleanup release
 - Rotate: edit `cluster-secrets.env`, re-run the script (idempotent `kubectl apply`), restart api pod
 
 ### Dev vs Prod

@@ -35,7 +35,7 @@ describe("GET /api/openapi.json", () => {
     const res = await app.request("/api/openapi.json");
     const spec = (await res.json()) as OpenApiSpec;
     expect(Object.keys(spec.components.securitySchemes)).toEqual(
-      expect.arrayContaining(["cookieAuth", "bearerAuth", "apiKeyAuth"]),
+      expect.arrayContaining(["cookieAuth", "apiKeyAuth"]),
     );
   });
 

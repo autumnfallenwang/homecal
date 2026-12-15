@@ -187,3 +187,6 @@ tmp/
 # Python bytecode (apps/speaker-agent tests)
 __pycache__/
 *.pyc
+
+# Notes about the live app and backups. Never committed.
+private/

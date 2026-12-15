@@ -3,6 +3,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../../src/app.js";
 import * as schema from "../../src/db/schema.js";
+import { signUp as portalSignUp } from "../helpers/portal.js";
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL;
 if (!TEST_DATABASE_URL) {
@@ -37,17 +38,13 @@ function req(path: string, init?: RequestInit) {
 }
 
 function signUp(data: { name: string; email: string; password: string; color: string }) {
-  return req("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
+  return portalSignUp(data);
 }
 
 function getSessionCookie(res: Response): string {
   const setCookie = res.headers.get("set-cookie");
-  const match = setCookie?.match(/better-auth\.session_token=([^;]+)/);
-  return match ? `better-auth.session_token=${match[1]}` : "";
+  const match = setCookie?.match(/homeportal\.session_token=([^;]+)/);
+  return match ? `homeportal.session_token=${match[1]}` : "";
 }
 
 async function createUser(name: string, email: string) {
@@ -132,25 +129,15 @@ describe("API v1 prefix vs legacy /api", () => {
   });
 
   it("admin endpoints work under both prefixes", async () => {
-    // First user is auto-promoted to admin via the auth hook
+    // The first member is the admin (the test portal, as Better Auth did)
     const adminCookie = await createUser("Admin", "admin@test.com");
 
-    const adminUserRes = await req("/api/auth/get-session", {
-      headers: { Cookie: adminCookie },
-    });
-    const sessionBody = (await adminUserRes.json()) as { user: { id: string } };
-    const adminId = sessionBody.user.id;
+    const v1Members = await req("/api/v1/admin/members", { headers: { Cookie: adminCookie } });
+    expect(v1Members.status).toBe(200);
+    expect(v1Members.headers.get("deprecation")).toBeNull();
 
-    const v1Sessions = await req(`/api/v1/admin/users/${adminId}/sessions`, {
-      headers: { Cookie: adminCookie },
-    });
-    expect(v1Sessions.status).toBe(200);
-    expect(v1Sessions.headers.get("deprecation")).toBeNull();
-
-    const legacySessions = await req(`/api/admin/users/${adminId}/sessions`, {
-      headers: { Cookie: adminCookie },
-    });
-    expect(legacySessions.status).toBe(200);
-    expect(legacySessions.headers.get("deprecation")).toBe("true");
+    const legacyMembers = await req("/api/admin/members", { headers: { Cookie: adminCookie } });
+    expect(legacyMembers.status).toBe(200);
+    expect(legacyMembers.headers.get("deprecation")).toBe("true");
   });
 });

@@ -27,6 +27,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../../src/app.js";
 import * as schema from "../../src/db/schema.js";
+import { signUp as portalSignUp } from "../helpers/portal.js";
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL;
 if (!TEST_DATABASE_URL) {
@@ -61,14 +62,10 @@ function req(path: string, init?: RequestInit) {
 }
 
 async function signUp(name: string, email: string) {
-  const res = await req("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, email, password: "password123", color: "#ff0000" }),
-  });
+  const res = await portalSignUp({ name, email, password: "password123", color: "#ff0000" });
   const setCookie = res.headers.get("set-cookie");
-  const match = setCookie?.match(/better-auth\.session_token=([^;]+)/);
-  const cookie = match ? `better-auth.session_token=${match[1]}` : "";
+  const match = setCookie?.match(/homeportal\.session_token=([^;]+)/);
+  const cookie = match ? `homeportal.session_token=${match[1]}` : "";
   const body = (await res.json()) as { user: { id: string; role?: string } };
   return { cookie, userId: body.user.id };
 }
@@ -111,16 +108,15 @@ describe("E2E: multi-app service-to-service journey", () => {
     // ─── 1. Admin signs up (first user → auto-admin via auth hook) ───
     const admin = await signUp("Admin", "admin@e2e.test");
 
-    // ─── 2. Service user signs up ───
-    const svc = await signUp("Grocery Bot", "grocery-bot@e2e.test");
-
-    // ─── 3. Admin promotes the service user to admin via Better Auth ───
-    const promoteRes = await req("/api/auth/admin/set-role", {
+    // ─── 2–3. Admin creates an admin-role service account (Phase 27: people
+    //          sign in to the portal; a service account is made here) ───
+    const svcRes = await req("/api/admin/service-accounts", {
       method: "POST",
       headers: { "Content-Type": "application/json", Cookie: admin.cookie },
-      body: JSON.stringify({ userId: svc.userId, role: "admin" }),
+      body: JSON.stringify({ name: "Grocery Bot", role: "admin" }),
     });
-    expect([200, 201]).toContain(promoteRes.status);
+    expect(svcRes.status).toBe(200);
+    const svc = { userId: ((await svcRes.json()) as { id: string }).id };
 
     // ─── 4. Admin mints an API key for the service user ───
     const mintRes = await req("/api/admin/api-keys", {
@@ -143,8 +139,8 @@ describe("E2E: multi-app service-to-service journey", () => {
     expect(v1UsersRes.status).toBe(200);
     expect(v1UsersRes.headers.get("deprecation")).toBeNull();
     const v1Users = (await v1UsersRes.json()) as UsersListItem[];
-    expect(v1Users.length).toBe(2);
-    expect(v1Users.map((u) => u.name).sort()).toEqual(["Admin", "Grocery Bot"]);
+    // Service accounts never appear in the family list.
+    expect(v1Users.map((u) => u.name)).toEqual(["Admin"]);
 
     // ─── 7. Hit the legacy /api/users — same data, with Deprecation header ───
     const legacyUsersRes = await req("/api/users", { headers: apiKeyHeaders });
@@ -197,10 +193,8 @@ describe("E2E: multi-app service-to-service journey", () => {
     });
 
     // ─── 11. Admin route under /api/v1 — proves admin scope passes via api key ───
-    const adminSessionsRes = await req(`/api/v1/admin/users/${svc.userId}/sessions`, {
-      headers: apiKeyHeaders,
-    });
-    expect(adminSessionsRes.status).toBe(200);
+    const adminMembersRes = await req("/api/v1/admin/members", { headers: apiKeyHeaders });
+    expect(adminMembersRes.status).toBe(200);
 
     // ─── 12. Fetch the OpenAPI spec ───
     const specRes = await req("/api/openapi.json");

@@ -4,7 +4,6 @@
  * admin API and the agent sync. See docs/design-plan.md, Phases 23–26.
  */
 
-import { randomBytes } from "node:crypto";
 import {
   DEFAULT_DISPLAY_SETTINGS,
   DEFAULT_OFFLINE_AFTER_MINUTES,
@@ -18,9 +17,9 @@ import {
   speakerSettingsSchema,
 } from "@homecal/shared";
 import { and, asc, eq, inArray, isNull, lt, or } from "drizzle-orm";
-import { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { apikeys, householdDeviceMembers, householdDevices, users } from "../db/schema.js";
+import { mintApiKey } from "./api-keys.js";
 
 export type HouseholdDeviceRow = typeof householdDevices.$inferSelect;
 
@@ -262,27 +261,26 @@ function findHomeDevicesAccount() {
 export async function getOrCreateHomeDevicesAccount(): Promise<{ id: string }> {
   const existing = await findHomeDevicesAccount();
   if (existing) return existing;
-  try {
-    const created = await auth.api.createUser({
-      body: {
-        name: HOME_DEVICES_NAME,
-        email: HOME_DEVICES_EMAIL,
-        // Never used: the credential is the per-device API key.
-        password: randomBytes(32).toString("hex"),
-        role: "user",
-        data: { color: "#6b7280", isService: true },
-      },
-    });
-    return { id: created.user.id };
-  } catch (err) {
-    // A concurrent first use may have created it; re-read before giving up.
-    const raced = await findHomeDevicesAccount();
-    if (raced) return raced;
-    throw err;
-  }
+  // The credential is the per-device API key; the account has no password.
+  const [created] = await db
+    .insert(users)
+    .values({
+      name: HOME_DEVICES_NAME,
+      email: HOME_DEVICES_EMAIL,
+      role: "user",
+      color: "#6b7280",
+      isService: true,
+    })
+    .onConflictDoNothing({ target: users.email })
+    .returning({ id: users.id });
+  if (created) return created;
+  // A concurrent first use created it.
+  const raced = await findHomeDevicesAccount();
+  if (raced) return raced;
+  throw new Error("the Home devices account couldn't be created");
 }
 
-/** Key names are capped at 32 chars by the apiKey plugin. */
+/** Key names were capped at 32 chars by Better Auth's apiKey plugin; kept. */
 function keyNameFor(deviceName: string): string {
   const slug =
     deviceName
@@ -295,10 +293,7 @@ function keyNameFor(deviceName: string): string {
 /** Mint a never-expiring key for a device. Returns the plaintext once. */
 export async function mintDeviceKey(deviceName: string): Promise<{ id: string; key: string }> {
   const owner = await getOrCreateHomeDevicesAccount();
-  // Trusted server-side call — no headers, same as /admin/api-keys.
-  const created = await auth.api.createApiKey({
-    body: { name: keyNameFor(deviceName), userId: owner.id },
-  });
+  const created = await mintApiKey({ name: keyNameFor(deviceName), userId: owner.id });
   return { id: created.id, key: created.key };
 }
 

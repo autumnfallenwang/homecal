@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../src/db/schema.js";
 import { checkDeviceHealth } from "../../src/services/device-health.js";
+import { keyFor } from "../helpers/portal.js";
 import {
   asUser,
   createDevice,
@@ -270,17 +271,7 @@ describe("device keys", () => {
 
   it("a family member's own key is not a device key", async () => {
     const { bob } = await seedFamily();
-    const created = (await (
-      await req("/api/auth/api-key/create", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Cookie: bob.cookie,
-          Origin: "http://localhost:3000",
-        },
-        body: JSON.stringify({ name: "bob-script" }),
-      })
-    ).json()) as { key: string };
+    const created = { key: await keyFor(bob.cookie, "bob-script") };
     // /dash still accepts it (Phase 22 behaviour) but records no device check-in.
     expect((await req(`/api/v1/dash?key=${created.key}`)).status).toBe(200);
     expect(await ctx.db.select().from(schema.householdDevices)).toHaveLength(0);

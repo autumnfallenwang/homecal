@@ -3,15 +3,18 @@ import {
   createApiKeyInputSchema,
   createServiceAccountSchema,
   updateDigestSettingsSchema,
+  updateMemberSchema,
   updateReminderDeliverySchema,
+  updateServiceAccountSchema,
 } from "@homecal/shared";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { Hono } from "hono";
-import { auth } from "../auth.js";
 import { db } from "../db/index.js";
-import { apikeys, sessions, users } from "../db/schema.js";
+import { apikeys, users } from "../db/schema.js";
+import type { Session } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/require-admin.js";
+import { mintApiKey } from "../services/api-keys.js";
 import { renderDigestPrintPage } from "../services/digest.js";
 import { buildTodayDigestEvents, dispatchDigest } from "../services/digest-scheduler.js";
 import {
@@ -21,11 +24,8 @@ import {
   setDigestRecipients,
 } from "../services/digest-settings.js";
 import { HOME_DEVICES_EMAIL } from "../services/household-devices.js";
-import { generateTempPassword } from "../services/temp-password.js";
 import { adminDevicesApp } from "./admin-devices.js";
 import { adminRoutinesApp } from "./admin-routines.js";
-
-type Session = typeof auth.$Infer.Session;
 
 export const adminApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention
@@ -41,110 +41,49 @@ adminApp.route("/devices", adminDevicesApp);
 // Phase 25 — routines (wake-ups, bedtime), held by speakers.
 adminApp.route("/routines", adminRoutinesApp);
 
-/**
- * Best-effort user-agent → short device label. Parses the first token like
- * "Mozilla/5.0 (Macintosh; ..." → "Macintosh". Falls back to a 40-char trim.
- */
-function userAgentToDevice(ua: string | null): string {
-  if (!ua) return "Unknown device";
-  const parenMatch = ua.match(/\(([^;)]+)/);
-  if (parenMatch?.[1]) return parenMatch[1].trim();
-  return ua.slice(0, 40);
-}
+// ─── Family members (Phase 27) ────────────────────────────────────────────
+// Members come from homeportal (services/members.ts): their name, email, role
+// and access are changed there. Here an admin sees them, with the color the
+// calendar shows them in, which stays homecal's.
 
-// GET /users/:id/sessions — list active sessions for a user
-adminApp.get("/users/:id/sessions", async (c) => {
-  const targetUserId = c.req.param("id");
-  const currentSessionId = c.get("session").id;
-
-  const target = await db.query.users.findFirst({ where: eq(users.id, targetUserId) });
-  if (!target) {
-    return c.json({ error: "User not found" }, 404);
-  }
-
+// GET /api/admin/members — every member row, active or not
+adminApp.get("/members", async (c) => {
   const rows = await db
     .select({
-      id: sessions.id,
-      ipAddress: sessions.ipAddress,
-      userAgent: sessions.userAgent,
-      createdAt: sessions.createdAt,
-      updatedAt: sessions.updatedAt,
-      expiresAt: sessions.expiresAt,
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      color: users.color,
+      active: users.active,
+      personId: users.personId,
+      createdAt: users.createdAt,
     })
-    .from(sessions)
-    .where(eq(sessions.userId, targetUserId))
-    .orderBy(desc(sessions.updatedAt));
-
-  const shaped = rows.map((s) => ({
-    id: s.id,
-    device: userAgentToDevice(s.userAgent),
-    ip: s.ipAddress ?? null,
-    lastActive: s.updatedAt,
-    expiresAt: s.expiresAt,
-    current: s.id === currentSessionId,
-  }));
-
-  return c.json(shaped);
+    .from(users)
+    .where(eq(users.isService, false))
+    .orderBy(asc(users.name));
+  return c.json(rows.map(({ personId, ...row }) => ({ ...row, linked: personId !== null })));
 });
 
-// DELETE /users/:id/sessions/:sessionId — revoke a single session
-adminApp.delete("/users/:id/sessions/:sessionId", async (c) => {
-  const targetUserId = c.req.param("id");
-  const sessionId = c.req.param("sessionId");
-
-  const row = await db.query.sessions.findFirst({
-    where: and(eq(sessions.id, sessionId), eq(sessions.userId, targetUserId)),
-  });
-  if (!row) {
-    return c.json({ error: "Session not found" }, 404);
+// PATCH /api/admin/members/:id — the member's color
+adminApp.patch("/members/:id", async (c) => {
+  const parsed = updateMemberSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "Validation failed", details: parsed.error.issues }, 400);
   }
-
-  await db.delete(sessions).where(eq(sessions.id, sessionId));
-  return c.json({ ok: true });
-});
-
-// DELETE /users/:id/sessions — revoke all sessions for a user
-adminApp.delete("/users/:id/sessions", async (c) => {
-  const targetUserId = c.req.param("id");
-
-  const target = await db.query.users.findFirst({ where: eq(users.id, targetUserId) });
-  if (!target) {
-    return c.json({ error: "User not found" }, 404);
-  }
-
-  const deleted = await db.delete(sessions).where(eq(sessions.userId, targetUserId)).returning({
-    id: sessions.id,
-  });
-  return c.json({ ok: true, revoked: deleted.length });
-});
-
-// POST /users/:id/reset-password — generate a readable temp password and set it
-adminApp.post("/users/:id/reset-password", async (c) => {
-  const targetUserId = c.req.param("id");
-
-  const target = await db.query.users.findFirst({ where: eq(users.id, targetUserId) });
-  if (!target) {
-    return c.json({ error: "User not found" }, 404);
-  }
-
-  const newPassword = generateTempPassword();
-  try {
-    await auth.api.setUserPassword({
-      body: { userId: targetUserId, newPassword },
-      headers: c.req.raw.headers,
-    });
-  } catch {
-    return c.json({ error: "Failed to reset password" }, 500);
-  }
-
-  // Return plaintext exactly once — caller is responsible for handing it over.
-  return c.json({ password: newPassword });
+  const [row] = await db
+    .update(users)
+    .set({ color: parsed.data.color, updatedAt: new Date() })
+    .where(and(eq(users.id, c.req.param("id")), eq(users.isService, false)))
+    .returning({ id: users.id, color: users.color });
+  if (!row) return c.json({ error: "Member not found" }, 404);
+  return c.json(row);
 });
 
 // ─── API keys (Phase 16 task 70) ──────────────────────────────────────────
-// Admin-only routes that wrap Better Auth's apiKey plugin so admins can mint
-// long-lived service keys owned by a specific target user. The plaintext key
-// is returned once on creation and never again.
+// Admin-only routes that mint long-lived service keys owned by a specific
+// target user (services/api-keys.ts). The plaintext key is returned once on
+// creation and never again.
 
 // POST /api/admin/api-keys — create a key owned by `userId`
 adminApp.post("/api-keys", async (c) => {
@@ -162,16 +101,11 @@ adminApp.post("/api-keys", async (c) => {
   }
 
   try {
-    // Trusted server-side call: do NOT pass headers — Better Auth's
-    // createApiKey rejects cross-user creation when called with a session.
-    // Our own `requireAdmin` middleware has already authenticated the caller.
-    const created = await auth.api.createApiKey({
-      body: {
-        name,
-        userId,
-        prefix,
-        expiresIn: expiresInDays ? expiresInDays * 24 * 60 * 60 : undefined,
-      },
+    const created = await mintApiKey({
+      name,
+      userId,
+      prefix,
+      expiresAt: expiresInDays ? new Date(Date.now() + expiresInDays * 86_400_000) : null,
     });
     return c.json({
       id: created.id,
@@ -242,19 +176,18 @@ adminApp.post("/api-keys/:id/rotate", async (c) => {
 
   // Preserve the original key's lifespan — rotation starts a new clock with
   // the same total duration. Never-expiring keys rotate into never-expiring.
-  let expiresIn: number | undefined;
+  let expiresAt: Date | null = null;
   if (existing.expiresAt && existing.createdAt) {
     const lifespanMs = existing.expiresAt.getTime() - existing.createdAt.getTime();
-    if (lifespanMs > 0) expiresIn = Math.floor(lifespanMs / 1000);
+    if (lifespanMs > 0) expiresAt = new Date(Date.now() + lifespanMs);
   }
 
   try {
-    const created = await auth.api.createApiKey({
-      body: {
-        name: existing.name ?? "rotated",
-        userId: existing.userId,
-        expiresIn,
-      },
+    const created = await mintApiKey({
+      name: existing.name ?? "rotated",
+      userId: existing.userId,
+      prefix: existing.prefix ?? undefined,
+      expiresAt,
     });
     return c.json({
       id: created.id,
@@ -275,10 +208,8 @@ adminApp.post("/api-keys/:id/rotate", async (c) => {
 });
 
 // ─── Service accounts (Phase 17 task 74) ──────────────────────────────────
-// Admin-only one-shot route that creates a "machine" user record (isService
-// = true) with a throwaway random password. The actual credential is the
-// API key minted under it via /api/admin/api-keys; the password is never
-// returned and never used after creation.
+// Admin-only routes for "machine" user records (isService = true). Their
+// credential is the API key minted under them via /api/admin/api-keys.
 
 // GET /api/admin/service-accounts — list service accounts with their API keys
 adminApp.get("/service-accounts", async (c) => {
@@ -350,36 +281,70 @@ adminApp.post("/service-accounts", async (c) => {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "service";
   const email = `${slug}-${randomBytes(4).toString("hex")}@service.homecal.local`;
-  // 32 bytes of crypto-random as the throwaway password — never returned.
-  const password = randomBytes(32).toString("hex");
 
-  try {
-    const created = await auth.api.createUser({
-      body: {
-        name,
-        email,
-        password,
-        role,
-        data: { color: color ?? "#6b7280", isService: true },
-      },
-    });
-    const user = created.user as typeof created.user & {
-      color?: string;
-      isService?: boolean;
-    };
-    return c.json({
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role ?? role,
-      color: user.color ?? color ?? "#6b7280",
-      isService: true,
-      createdAt: user.createdAt,
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create service account";
-    return c.json({ error: message }, 500);
+  const [user] = await db
+    .insert(users)
+    .values({ name, email, role, color: color ?? "#6b7280", isService: true })
+    .returning();
+  if (!user) return c.json({ error: "Failed to create service account" }, 500);
+  return c.json({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    color: user.color,
+    isService: true,
+    createdAt: user.createdAt,
+  });
+});
+
+/** A service account's row, or null — never a member's, and never "Home devices" (the Devices tab owns it). */
+async function serviceAccount(id: string) {
+  const row = await db.query.users.findFirst({
+    where: and(eq(users.id, id), eq(users.isService, true), ne(users.email, HOME_DEVICES_EMAIL)),
+  });
+  return row ?? null;
+}
+
+// PATCH /api/admin/service-accounts/:id — name, color, admin role, paused
+adminApp.patch("/service-accounts/:id", async (c) => {
+  const parsed = updateServiceAccountSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "Validation failed", details: parsed.error.issues }, 400);
   }
+  if (!(await serviceAccount(c.req.param("id")))) {
+    return c.json({ error: "Service account not found" }, 404);
+  }
+  const { active, ...rest } = parsed.data;
+  const [row] = await db
+    .update(users)
+    .set({
+      ...rest,
+      // Paused = banned: its keys stop working (services/api-keys.ts).
+      ...(active === undefined
+        ? {}
+        : { banned: !active, banReason: active ? null : "Service account paused" }),
+      updatedAt: new Date(),
+    })
+    .where(eq(users.id, c.req.param("id")))
+    .returning({
+      id: users.id,
+      name: users.name,
+      role: users.role,
+      banned: users.banned,
+      color: users.color,
+      createdAt: users.createdAt,
+    });
+  return c.json(row);
+});
+
+// DELETE /api/admin/service-accounts/:id — the account and its keys
+adminApp.delete("/service-accounts/:id", async (c) => {
+  if (!(await serviceAccount(c.req.param("id")))) {
+    return c.json({ error: "Service account not found" }, 404);
+  }
+  await db.delete(users).where(eq(users.id, c.req.param("id")));
+  return c.json({ ok: true });
 });
 
 // ─── Daily digest (Phase 21) — admin-configured family digest ───

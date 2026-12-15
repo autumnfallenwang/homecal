@@ -2,13 +2,11 @@ import { createRoutineSchema, skipRoutineSchema, updateRoutineSchema } from "@ho
 import { and, eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { routineSkips, routines } from "../db/schema.js";
+import type { Session } from "../middleware/auth.js";
 import { existingMemberIds } from "../services/household-devices.js";
 import { listRoutineViews, nextOccurrenceDate } from "../services/routines.js";
-
-type Session = typeof auth.$Infer.Session;
 
 /**
  * Admin routine management (Phase 25), mounted at `/admin/routines` inside

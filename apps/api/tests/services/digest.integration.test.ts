@@ -17,6 +17,7 @@ import { checkDueDigest } from "../../src/services/digest-scheduler.js";
 import { saveDigestSettings } from "../../src/services/digest-settings.js";
 import { sendDigestEmail } from "../../src/services/email.js";
 import { getTodayEvents } from "../../src/services/today.js";
+import { signUp as portalSignUp } from "../helpers/portal.js";
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL;
 if (!TEST_DATABASE_URL) {
@@ -55,16 +56,12 @@ function req(path: string, init?: RequestInit) {
 
 function getSessionCookie(res: Response): string {
   const setCookie = res.headers.get("set-cookie");
-  const match = setCookie?.match(/better-auth\.session_token=([^;]+)/);
-  return match ? `better-auth.session_token=${match[1]}` : "";
+  const match = setCookie?.match(/homeportal\.session_token=([^;]+)/);
+  return match ? `homeportal.session_token=${match[1]}` : "";
 }
 
 async function signUp(name: string, email: string, color: string): Promise<string> {
-  const res = await req("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, email, password: "password123", color }),
-  });
+  const res = await portalSignUp({ name, email, password: "password123", color });
   return getSessionCookie(res);
 }
 

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as schema from "../../src/db/schema.js";
+import { keyFor } from "../helpers/portal.js";
 import {
   asKey,
   asUser,
@@ -97,17 +98,7 @@ describe("POST /agent/sync — auth", () => {
 
   it("rejects a valid key that isn't a device's with 403", async () => {
     const { bob } = await seedFamily();
-    const created = (await (
-      await req("/api/auth/api-key/create", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Cookie: bob.cookie,
-          Origin: "http://localhost:3000",
-        },
-        body: JSON.stringify({ name: "bob-script" }),
-      })
-    ).json()) as { key: string };
+    const created = { key: await keyFor(bob.cookie, "bob-script") };
     const { res } = await sync(created.key);
     expect(res.status).toBe(403);
     expect(((await res.json()) as { code: string }).code).toBe("NOT_A_DEVICE");

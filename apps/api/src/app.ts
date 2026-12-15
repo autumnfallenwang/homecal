@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import { auth } from "./auth.js";
 import { requireAuth } from "./middleware/auth.js";
 import { adminRateLimiter, apiRateLimiter } from "./middleware/rate-limit.js";
 import { requestLog } from "./middleware/request-log.js";
@@ -51,7 +50,7 @@ if (process.env.NODE_ENV !== "test") {
 }
 
 // Stamp Deprecation + Sunset headers on legacy `/api/*` responses (anything
-// that isn't `/api/v1/*` or `/api/auth/*`). Mounted before the route handlers
+// that isn't `/api/v1/*`). Mounted before the route handlers
 // so the middleware chain wraps every legacy call. Runs after `next()` so it
 // can mutate the outgoing response.
 const LEGACY_API_SUNSET = process.env.LEGACY_API_SUNSET ?? "Wed, 01 Jul 2026 00:00:00 GMT";
@@ -59,21 +58,13 @@ const LEGACY_API_SUNSET = process.env.LEGACY_API_SUNSET ?? "Wed, 01 Jul 2026 00:
 app.use("/api/*", async (c, next) => {
   await next();
   const path = c.req.path;
-  if (
-    path.startsWith("/api/v1/") ||
-    path.startsWith("/api/auth/") ||
-    path === "/api/openapi.json" ||
-    path === "/api/docs"
-  ) {
+  if (path.startsWith("/api/v1/") || path === "/api/openapi.json" || path === "/api/docs") {
     return;
   }
   c.header("Deprecation", "true");
   c.header("Sunset", LEGACY_API_SUNSET);
   c.header("Link", `<${path.replace("/api/", "/api/v1/")}>; rel="successor-version"`);
 });
-
-// Better Auth handles all /api/auth/* routes
-app.on(["POST", "GET"], "/api/auth/*", (c) => auth.handler(c.req.raw));
 
 app.get("/health", (c) => c.json({ status: "ok" }));
 

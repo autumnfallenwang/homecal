@@ -9,9 +9,9 @@ import {
 } from "@homecal/shared";
 import { and, desc, eq, gte, lte, or } from "drizzle-orm";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { eventAssignees, eventLogs, events, users } from "../db/schema.js";
+import type { Session } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { generateIcs } from "../services/ics-generator.js";
 import { parseIcsEvents } from "../services/ics-parser.js";
@@ -23,8 +23,6 @@ import {
   parseLlmResponse,
 } from "../services/llm.js";
 import { getTodayEvents, type TodayEvent } from "../services/today.js";
-
-type Session = typeof auth.$Infer.Session;
 
 export const eventsApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention

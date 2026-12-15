@@ -101,6 +101,27 @@ export const createServiceAccountSchema = z.object({
     .optional(),
 });
 
+const hexColor = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a 6-char hex code like #c2410c");
+
+// Phase 27 — a service account's own settings (what Better Auth's admin
+// plugin changed before): its name, color, admin role, and paused (`active`
+// false: its keys stop working).
+export const updateServiceAccountSchema = z
+  .object({
+    name: z.string().min(1).max(64),
+    color: hexColor,
+    role: z.enum(["user", "admin"]),
+    active: z.boolean(),
+  })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, { message: "Nothing to change" });
+
+// Phase 27 — what homecal keeps about a family member: their color. Name,
+// email, role and access are the portal's.
+export const updateMemberSchema = z.object({ color: hexColor });
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
 export type UpdateEventInput = z.infer<typeof updateEventSchema>;
 export type EventQuery = z.infer<typeof eventQuerySchema>;
@@ -113,6 +134,8 @@ export type CreateReminderInput = z.infer<typeof createReminderSchema>;
 export type RegisterDeviceInput = z.infer<typeof registerDeviceSchema>;
 export type CreateApiKeyInput = z.infer<typeof createApiKeyInputSchema>;
 export type CreateServiceAccountInput = z.infer<typeof createServiceAccountSchema>;
+export type UpdateServiceAccountInput = z.infer<typeof updateServiceAccountSchema>;
+export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;
 
 // National holidays (Phase 18 task 80) — read-only, computed on-the-fly
 // from `date-holidays`. Multi-country via comma-separated codes; public

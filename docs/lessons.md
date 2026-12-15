@@ -61,3 +61,11 @@ Three things that aren't obvious from the docs:
 **Why the throwaway password then?** Better Auth's `createUser` requires a password field. Rather than carving out a special "no-password user" path, generate garbage and discard it. `isService=true` + the `/api/users` filter (`WHERE isService=false`) hides the user from the family calendar so it never shows up as an assignee.
 
 **The invariant**: one service user per calling app, N keys per service. Rotation is "mint new, migrate caller, delete old" — the old key authenticates during the grace window, no scheduled-deletion complexity.
+
+## Mount data hooks after the session is known (Phase 27)
+
+`app/page.tsx` used to call `useAuthRedirect` and the data hooks (`useEvents`, `useToday`, …) in the same
+component, so the hooks fired at mount in parallel with the session check. With a session cookie that was
+harmless; once the check could *wait* (the portal down → "Trying again…"), the hooks had already failed and
+nothing re-ran them when the session arrived: the page came back empty. The page now renders a child
+component only once the session is known. Any page with its own data hooks should do the same.

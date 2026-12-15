@@ -8,6 +8,7 @@ export interface FamilyMember {
   email: string;
   color: string;
   role: string;
+  /** Phase 27: the portal no longer gives them the calendar, or has paused them. */
   banned: boolean;
   createdAt: string;
 }
@@ -47,7 +48,7 @@ export function FamilyCard({ member, isSelf, onClick }: FamilyCardProps) {
           className="pointer-events-none absolute -right-8 top-4 rotate-45 bg-destructive px-10 py-0.5 font-display text-[9px] uppercase tracking-widest text-white"
           aria-hidden
         >
-          paused
+          no access
         </span>
       )}
 
@@ -83,7 +84,7 @@ export function FamilyCard({ member, isSelf, onClick }: FamilyCardProps) {
             )}
             aria-hidden
           />
-          <span>{member.banned ? "paused" : "active"}</span>
+          <span>{member.banned ? "no access" : "active"}</span>
           {member.role === "admin" && (
             <>
               <span className="opacity-50">·</span>

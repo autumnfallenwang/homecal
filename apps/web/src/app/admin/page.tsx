@@ -9,17 +9,17 @@ import { MemberDrawer } from "@/components/admin/member-drawer";
 import { NotificationsPanel } from "@/components/admin/notifications-panel";
 import { ServiceAccountDrawer } from "@/components/admin/service-account-drawer";
 import { ServicesGrid } from "@/components/admin/services-grid";
+import { SessionScreen } from "@/components/session-screen";
 import { Button } from "@/components/ui/button";
 import { useAuthRedirect } from "@/hooks/use-auth-redirect";
 import { type ServiceAccount, useServiceAccounts } from "@/hooks/use-service-accounts";
-import { authClient } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 type AdminTab = "family" | "services" | "notifications" | "devices";
 const TABS: AdminTab[] = ["family", "services", "notifications", "devices"];
 
 export default function AdminPage() {
-  const { session, isPending } = useAuthRedirect(true);
+  const { session, isPending, gate } = useAuthRedirect(true);
   const router = useRouter();
   const searchParams = useSearchParams();
   const rawTab = searchParams.get("tab");
@@ -28,7 +28,7 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [allUsers, setAllUsers] = useState<FamilyMember[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [selectedMember, setSelectedMember] = useState<FamilyMember | "new" | null>(null);
+  const [selectedMember, setSelectedMember] = useState<FamilyMember | null>(null);
   const [selectedService, setSelectedService] = useState<ServiceAccount | "new" | null>(null);
 
   const isAdmin = session?.user?.role === "admin";
@@ -59,32 +59,30 @@ export default function AdminPage() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const [adminRes, membersRes] = await Promise.all([
-        authClient.admin.listUsers({ query: { limit: 100 } }),
-        fetch("/api/users", { credentials: "include" }).then((r) => r.json()),
-      ]);
-      if (adminRes.data) {
-        const colorMap = new Map<string, string>();
-        for (const m of membersRes as { id: string; color: string }[]) {
-          colorMap.set(m.id, m.color);
-        }
-        // `/api/users` already filters out service accounts — using its id set
-        // here hides them from the Family tab without a separate query.
-        const familyUsers: FamilyMember[] = [];
-        for (const u of adminRes.data.users) {
-          if (!colorMap.has(u.id)) continue;
-          familyUsers.push({
-            id: u.id,
-            name: u.name,
-            email: u.email,
-            role: u.role ?? "user",
-            banned: u.banned ?? false,
-            color: colorMap.get(u.id) ?? "#6b7280",
-            createdAt: u.createdAt.toString(),
-          });
-        }
-        setAllUsers(familyUsers);
-      }
+      // Phase 27: members come from the portal; this lists homecal's rows for
+      // them, with whether the portal still gives them the calendar.
+      const res = await fetch("/api/v1/admin/members", { credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const rows = (await res.json()) as Array<{
+        id: string;
+        name: string;
+        email: string;
+        role: string;
+        color: string;
+        active: boolean;
+        createdAt: string;
+      }>;
+      setAllUsers(
+        rows.map((u) => ({
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.role,
+          banned: !u.active,
+          color: u.color,
+          createdAt: u.createdAt,
+        })),
+      );
     } catch {
       setError("Failed to load users");
     } finally {
@@ -132,6 +130,7 @@ export default function AdminPage() {
     devices: "Devices",
   }[tab];
 
+  if (gate) return <SessionScreen gate={gate} />;
   if (isPending || !session || !isAdmin) {
     return null;
   }
@@ -212,7 +211,7 @@ export default function AdminPage() {
               onClick={() => setSelectedMember(user)}
             />
           ))}
-          <InviteCard onClick={() => setSelectedMember("new")} />
+          <InviteCard href={`${session.user.portalUrl}/admin/people`} />
         </div>
       )}
       {tab === "services" && (
@@ -225,6 +224,7 @@ export default function AdminPage() {
 
       <MemberDrawer
         member={selectedMember}
+        portalUrl={session.user.portalUrl}
         onClose={() => setSelectedMember(null)}
         onSaved={() => void fetchUsers()}
       />

@@ -1,8 +1,10 @@
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../../src/app.js";
 import * as schema from "../../src/db/schema.js";
+import { signUp as portalSignUp } from "../helpers/portal.js";
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL;
 if (!TEST_DATABASE_URL) {
@@ -37,17 +39,13 @@ function req(path: string, init?: RequestInit) {
 }
 
 function signUp(data: { name: string; email: string; password: string; color: string }) {
-  return req("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
+  return portalSignUp(data);
 }
 
 function getSessionCookie(res: Response): string {
   const setCookie = res.headers.get("set-cookie");
-  const match = setCookie?.match(/better-auth\.session_token=([^;]+)/);
-  return match ? `better-auth.session_token=${match[1]}` : "";
+  const match = setCookie?.match(/homeportal\.session_token=([^;]+)/);
+  return match ? `homeportal.session_token=${match[1]}` : "";
 }
 
 async function createUser(name: string, email: string) {
@@ -277,5 +275,116 @@ describe("GET /api/admin/service-accounts", () => {
     const body = (await res.json()) as ServiceAccountListRow[];
     expect(body.length).toBe(1);
     expect(body[0].keys).toEqual([]);
+  });
+});
+
+// Phase 27 — what Better Auth's admin plugin did for service accounts, now
+// homecal's own routes.
+describe("PATCH / DELETE /api/admin/service-accounts/:id", () => {
+  async function adminAndService() {
+    const admin = await createUser("Admin", "admin@test.com");
+    const created = await req("/api/admin/service-accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+      body: JSON.stringify({ name: "Kindle", color: "#112233" }),
+    });
+    const svc = (await created.json()) as ServiceAccountResponse;
+    const keyRes = await req("/api/admin/api-keys", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+      body: JSON.stringify({ name: "wall", userId: svc.id }),
+    });
+    const { key } = (await keyRes.json()) as { key: string };
+    const patch = (body: unknown, id = svc.id) =>
+      req(`/api/admin/service-accounts/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+        body: JSON.stringify(body),
+      });
+    const useKey = () => req("/api/v1/users", { headers: { "x-api-key": key } });
+    return { admin, svc, patch, useKey };
+  }
+
+  it("renames, recolors and makes it an admin", async () => {
+    const { svc, patch, useKey } = await adminAndService();
+    const res = await patch({ name: "Wall display", color: "#445566", role: "admin" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      id: svc.id,
+      name: "Wall display",
+      color: "#445566",
+      role: "admin",
+    });
+    expect((await useKey()).status).toBe(200);
+  });
+
+  it("★ pausing stops its keys; resuming brings them back", async () => {
+    const { patch, useKey } = await adminAndService();
+    expect((await patch({ active: false })).status).toBe(200);
+    expect((await useKey()).status).toBe(401);
+    expect((await patch({ active: true })).status).toBe(200);
+    expect((await useKey()).status).toBe(200);
+  });
+
+  it("★ only service accounts: a member can't be changed or deleted here", async () => {
+    const { admin, patch } = await adminAndService();
+    expect((await patch({ name: "x" }, admin.userId)).status).toBe(404);
+    const del = await req(`/api/admin/service-accounts/${admin.userId}`, {
+      method: "DELETE",
+      headers: { Cookie: admin.cookie },
+    });
+    expect(del.status).toBe(404);
+    const [row] = await db.select().from(schema.users).where(eq(schema.users.id, admin.userId));
+    expect(row).toBeDefined();
+  });
+
+  it("deleting it removes its keys", async () => {
+    const { admin, svc, useKey } = await adminAndService();
+    const del = await req(`/api/admin/service-accounts/${svc.id}`, {
+      method: "DELETE",
+      headers: { Cookie: admin.cookie },
+    });
+    expect(del.status).toBe(200);
+    expect(await db.select().from(schema.apikeys)).toHaveLength(0);
+    expect((await useKey()).status).toBe(401);
+  });
+
+  it("refuses an empty change", async () => {
+    const { patch } = await adminAndService();
+    expect((await patch({})).status).toBe(400);
+  });
+});
+
+describe("GET / PATCH /api/admin/members (Phase 27)", () => {
+  it("lists members only, with whether the portal lists them; changes only a member's color", async () => {
+    const admin = await createUser("Admin", "admin@test.com");
+    await createUser("Bob", "bob@test.com");
+    const svcRes = await req("/api/admin/service-accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+      body: JSON.stringify({ name: "Kindle" }),
+    });
+    const svc = (await svcRes.json()) as ServiceAccountResponse;
+
+    const list = await req("/api/admin/members", { headers: { Cookie: admin.cookie } });
+    const members = (await list.json()) as Array<{
+      id: string;
+      name: string;
+      linked: boolean;
+      active: boolean;
+    }>;
+    expect(members.map((m) => m.name)).toEqual(["Admin", "Bob"]);
+    expect(members.every((m) => m.linked && m.active)).toBe(true);
+
+    const bob = members.find((m) => m.name === "Bob");
+    const patch = (id: string, body: unknown) =>
+      req(`/api/admin/members/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Cookie: admin.cookie },
+        body: JSON.stringify(body),
+      });
+    expect((await patch(bob?.id ?? "", { color: "#abcdef" })).status).toBe(200);
+    expect((await patch(bob?.id ?? "", { color: "red" })).status).toBe(400);
+    expect((await patch(svc.id, { color: "#abcdef" })).status).toBe(404);
   });
 });

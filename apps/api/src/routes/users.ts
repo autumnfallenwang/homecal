@@ -1,12 +1,14 @@
-import { acceptLanguageToCountry, userPreferencesSchema } from "@homecal/shared";
-import { asc, eq } from "drizzle-orm";
+import {
+  acceptLanguageToCountry,
+  updateMemberSchema,
+  userPreferencesSchema,
+} from "@homecal/shared";
+import { and, asc, eq } from "drizzle-orm";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { users } from "../db/schema.js";
-import { requireAuth } from "../middleware/auth.js";
-
-type Session = typeof auth.$Infer.Session;
+import { portalClient } from "../lib/portal.js";
+import { requireAuth, type Session } from "../middleware/auth.js";
 
 export const usersApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention
@@ -26,10 +28,38 @@ usersApp.get("/", async (c) => {
       color: users.color,
     })
     .from(users)
-    .where(eq(users.isService, false))
+    // Phase 27: only members the portal still gives the calendar.
+    .where(and(eq(users.isService, false), eq(users.active, true)))
     .orderBy(asc(users.name));
 
   return c.json(result);
+});
+
+// GET /me — who is signed in (Phase 27): the portal's name, email and role,
+// homecal's color, and the portal's address (its account page changes the rest).
+usersApp.get("/me", (c) => {
+  const user = c.get("user");
+  return c.json({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    color: user.color,
+    portalUrl: portalClient().webUrl,
+  });
+});
+
+// PATCH /me — your own color (Phase 27; name, email and password are the portal's).
+usersApp.patch("/me", async (c) => {
+  const parsed = updateMemberSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) {
+    return c.json({ error: "Validation failed", details: parsed.error.issues }, 400);
+  }
+  await db
+    .update(users)
+    .set({ color: parsed.data.color, updatedAt: new Date() })
+    .where(eq(users.id, c.get("user").id));
+  return c.json({ color: parsed.data.color });
 });
 
 // GET /me/preferences — the current user's holiday country list. When the

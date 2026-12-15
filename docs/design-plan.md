@@ -681,6 +681,26 @@ Any calendar event can ring through a speaker, and other home apps can make anno
 
 **Out of scope for Phase 26**: speaker reminders in the iOS app (web first); push delivery (APNs not live); Piper TTS.
 
+### Phase 27 — Family members sign in through homeportal
+
+The family's apps share one sign-in, homeportal (its `docs/app-migration.md`, M12). HomeCal stops keeping passwords.
+
+**Design decisions**:
+- **People are the portal's.** Who is in the family, their name and email, and whether they may open the calendar as `admin` or `member` live in the portal. Every request through the web carries the portal's cookie; the API asks the portal (`@homeportal/client`, inside the cluster) who it is. The portal's answers pass through: 401 with its sign-in page, 403 no access, 503 when it doesn't answer (the page waits, it never sends anyone to sign in again for that).
+- **The member rows stay.** Events, assignees, logs, keys and routines point at `users` rows, and deleting a row deletes them, so a row is never deleted. `users.personId` links a row to its portal person; `users.active` is false when the portal no longer gives them the calendar (or pauses them): hidden from pickers, no reminders, digests or device alerts, everything kept, back as it was if access returns.
+- **A family sync**, because most members never open the calendar but are on its events: at boot and every five minutes the API reads the portal's family list (homecal's app secret, `HOMEPORTAL_APP_SECRET`), links each person to the member row with their email (case-insensitive; never a service account's), adds anyone new with a free color, and keeps names, emails and roles in step, so reminders go to the portal's email. If the list can't be read, nothing changes. A person who opens the calendar before the next sync is linked on that request.
+- **Admin is the portal's role**, decided per request. The stored `role` is kept for the Family tab and for service accounts, whose role stays HomeCal's.
+- **Machine callers keep their `hc_` keys**, now checked by HomeCal itself (`services/api-keys.ts`): the row Better Auth 1.4.19 wrote (SHA-256 base64url, prefix, first 6 characters), the code homeparentcontrol ran beside Better Auth for a day with no disagreement. Minting moved too, so Better Auth goes entirely. A paused service account's keys stop working. The wall display's `?key=` and the speaker's key don't change.
+- **Removed**: `/login` and `/register` (redirect to `/`), the bearer token (the iOS app isn't in use), Better Auth's admin plugin (create, ban, delete, set role, reset password, sessions). The Family tab shows the portal's details read-only with a link to the portal, and keeps colors and reminder delivery. Service accounts get `PATCH` / `DELETE /api/v1/admin/service-accounts/:id`.
+- **Two releases.** This one keeps Better Auth's tables and `BETTER_AUTH_*` / `COOKIE_DOMAIN` in the chart (Argo CD applies the chart before CI bumps the image; a rollback is the old image). The cleanup release drops `sessions`, `accounts`, `verifications` and the Better Auth-only columns — a deliberate exception to "additive only", once the old image can't come back.
+
+**Tasks**:
+167. Schema: `users.personId` (unique), `users.active`. Additive migration `0017_people_in_portal`.
+168. API: portal check + member row (`middleware/auth.ts`, `services/members.ts`), own key check and minting (`services/api-keys.ts`), the family sync, `GET/PATCH /api/v1/users/me`, `GET /api/v1/admin/members`, `PATCH /api/v1/admin/members/:id`, service-account `PATCH`/`DELETE`; recipients skip inactive members; Better Auth removed.
+169. Web: session gate (portal sign-in and back, "no access", waits while the portal or API is down; the calendar mounts only once signed in), account dialog without email/password, "Back to the portal", Family tab and member drawer, service-account drawer on the new routes.
+170. Tests: a stand-in portal for every test file; portal path, keys (a Better Auth-made fixture), the family sync, admin routes; mutations of the key and sync rules.
+171. Cleanup release (later): drop Better Auth's tables and columns, `BETTER_AUTH_*` and `COOKIE_DOMAIN`.
+
 ### Backlog — Future Enhancements (deferred)
 - iOS LocalConfig.swift update post Phase-19 cutover — point at homecal-api.arch.internal; requires LAN DNS resolution on device
 - Sealed Secrets bootstrap — encrypt secrets at rest in arch-infra (no-downtime env source swap once operator is installed)

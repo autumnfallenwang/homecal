@@ -13,9 +13,8 @@ import {
  * `z.toJSONSchema` so we don't drift from the real validation. Paths are
  * hand-written.
  *
- * Only the stable `/api/v1/*` surface is documented. Better Auth's
- * `/api/auth/*` and the legacy unprefixed `/api/*` mounts are intentionally
- * omitted (see `docs/api-versioning.md`).
+ * Only the stable `/api/v1/*` surface is documented. The legacy unprefixed
+ * `/api/*` mounts are intentionally omitted (see `docs/api-versioning.md`).
  *
  * When you add or change a route in this app, please update this file in the
  * same commit. The integration test in `tests/openapi/spec.integration.test.ts`
@@ -217,11 +216,10 @@ export function getOpenApiSpec() {
         "",
         "### Authentication",
         "",
-        "Three mechanisms, in order of preference for third-party apps:",
+        "Two mechanisms:",
         "",
-        "1. **`x-api-key` header** (RECOMMENDED for machine callers) — long-lived, revocable, rate-limited per key. This is what other home apps should use.",
-        "2. **Bearer token** — short-lived, issued by `/api/auth/sign-in/email`. Better for interactive sessions.",
-        "3. **Session cookie** — browser-flavored, set by Better Auth on login.",
+        "1. **`x-api-key` header** — for machine callers: long-lived, revocable, rate-limited per key. This is what other home apps should use.",
+        "2. **homeportal session cookie** — family members sign in to the family portal; the calendar asks the portal who is calling and whether they are an admin.",
         "",
         "### Third-party onboarding (service-to-service)",
         "",
@@ -258,13 +256,9 @@ export function getOpenApiSpec() {
         cookieAuth: {
           type: "apiKey",
           in: "cookie",
-          name: "better-auth.session_token",
-          description: "Better Auth session cookie set by `/api/auth/sign-in/email`",
-        },
-        bearerAuth: {
-          type: "http",
-          scheme: "bearer",
-          description: "Better Auth bearer token from the bearer plugin",
+          name: "homeportal.session_token",
+          description:
+            "The family portal's session cookie, set when a member signs in to homeportal",
         },
         apiKeyAuth: {
           type: "apiKey",
@@ -311,7 +305,7 @@ export function getOpenApiSpec() {
         ...householdDeviceSchemas,
       },
     },
-    security: [{ cookieAuth: [] }, { bearerAuth: [] }, { apiKeyAuth: [] }],
+    security: [{ cookieAuth: [] }, { apiKeyAuth: [] }],
     paths: {
       // ─── Events CRUD ─────────────────────────────────────────────────
       "/events": {

@@ -8,9 +8,9 @@ import {
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { apikeys, householdDevices } from "../db/schema.js";
+import type { Session } from "../middleware/auth.js";
 import { getRelease, listReleases } from "../services/agent-releases.js";
 import { getDeviceAlertRecipients, setDeviceAlertRecipients } from "../services/device-health.js";
 import { getOrCreateDigestSettings } from "../services/digest-settings.js";
@@ -30,8 +30,6 @@ import {
 } from "../services/household-devices.js";
 import { isQuietAt, localTimeOf, quietWindowsFor } from "../services/local-time.js";
 import { POLL_ATTENTION_MS, queueAnnouncement } from "../services/speaker-sync.js";
-
-type Session = typeof auth.$Infer.Session;
 
 /**
  * Admin device management (Phase 23), mounted at `/admin/devices` inside

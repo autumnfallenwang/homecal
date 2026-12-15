@@ -1,12 +1,9 @@
 import { registerDeviceSchema } from "@homecal/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { deviceTokens } from "../db/schema.js";
-import { requireAuth } from "../middleware/auth.js";
-
-type Session = typeof auth.$Infer.Session;
+import { requireAuth, type Session } from "../middleware/auth.js";
 
 export const devicesApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as schema from "../../src/db/schema.js";
 import { createAnnounceRateLimiter } from "../../src/middleware/rate-limit.js";
 import { checkDueReminders } from "../../src/services/reminder-scheduler.js";
+import { signUp as portalSignUp } from "../helpers/portal.js";
 import { asKey, asUser, createDevice, ctx, req, seedFamily, useHouseholdDb } from "./helpers.js";
 
 useHouseholdDb();
@@ -383,15 +384,11 @@ describe("POST /speaker/announce", () => {
   it("validates targets and reports when nothing can play", async () => {
     const { admin, kids } = await setup();
     const dave = (await (
-      await req("/api/auth/sign-up/email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: "Dave",
-          email: "dave@example.com",
-          password: "password123",
-          color: "#000000",
-        }),
+      await portalSignUp({
+        name: "Dave",
+        email: "dave@example.com",
+        password: "password123",
+        color: "#000000",
       })
     ).json()) as { user: { id: string } };
     const url = "/api/v1/speaker/announce";

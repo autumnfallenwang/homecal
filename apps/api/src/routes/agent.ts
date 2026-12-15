@@ -1,6 +1,5 @@
 import { agentSyncReportSchema } from "@homecal/shared";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { requireDeviceAuth } from "../middleware/device-auth.js";
 import { getRelease, getSound, readBundled } from "../services/agent-releases.js";
 import type { HouseholdDeviceRow } from "../services/household-devices.js";
@@ -9,8 +8,7 @@ import { buildDesiredState, processReport } from "../services/speaker-sync.js";
 // speaker's schedule, and how their rang reports are stored.
 import "../services/routines.js";
 import "../services/speaker-reminders.js";
-
-type Session = typeof auth.$Infer.Session;
+import type { Session } from "../middleware/auth.js";
 
 /**
  * Calls made by speakers themselves (Phase 24), authenticated with the

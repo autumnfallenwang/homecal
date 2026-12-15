@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../../src/app.js";
 import * as schema from "../../src/db/schema.js";
 import { checkDueReminders } from "../../src/services/reminder-scheduler.js";
+import { signUp as portalSignUp } from "../helpers/portal.js";
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL;
 if (!TEST_DATABASE_URL) {
@@ -39,17 +40,13 @@ function req(path: string, init?: RequestInit) {
 }
 
 function signUp(data: { name: string; email: string; password: string; color: string }) {
-  return req("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
+  return portalSignUp(data);
 }
 
 function getSessionCookie(res: Response): string {
   const setCookie = res.headers.get("set-cookie");
-  const match = setCookie?.match(/better-auth\.session_token=([^;]+)/);
-  return match ? `better-auth.session_token=${match[1]}` : "";
+  const match = setCookie?.match(/homeportal\.session_token=([^;]+)/);
+  return match ? `homeportal.session_token=${match[1]}` : "";
 }
 
 async function createUser(name: string, email: string, color = "#ff0000") {

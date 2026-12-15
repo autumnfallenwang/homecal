@@ -80,12 +80,13 @@ export async function checkDueReminders(fns?: DispatchFns): Promise<number> {
       continue;
     }
 
-    // Get all assignees for this event, with how each wants reminders delivered
+    // Get all assignees for this event, with how each wants reminders delivered.
+    // Phase 27: not members the portal no longer gives the calendar.
     const assignees = await db
       .select({ userId: eventAssignees.userId, delivery: users.reminderDelivery })
       .from(eventAssignees)
       .innerJoin(users, eq(eventAssignees.userId, users.id))
-      .where(eq(eventAssignees.eventId, reminder.eventId));
+      .where(and(eq(eventAssignees.eventId, reminder.eventId), eq(users.active, true)));
 
     if (assignees.length === 0) {
       await db

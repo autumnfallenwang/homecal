@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import type { auth } from "../auth.js";
+import type { Session } from "../middleware/auth.js";
 import { requireDashAuth } from "../middleware/dash-auth.js";
 import { renderDashError, renderDashPage } from "../services/dash.js";
 import { buildTodayDigestEvents } from "../services/digest-scheduler.js";
@@ -11,8 +11,6 @@ import {
   getDeviceMemberIds,
   recordCheckIn,
 } from "../services/household-devices.js";
-
-type Session = typeof auth.$Infer.Session;
 
 export const dashApp = new Hono<{
   // biome-ignore lint/style/useNamingConvention: Hono middleware Variables convention
@@ -63,7 +61,8 @@ dashApp.get("/", async (c) => {
   // Kindle's existing URL keeps working unchanged.
   let refreshSeconds = parsed.data.refresh;
   let memberIds: string[] = [];
-  const device = await findDeviceByApiKeyId(c.get("session").id);
+  const session = c.get("session");
+  const device = session.viaKey ? await findDeviceByApiKeyId(session.id) : null;
   if (device) {
     await recordCheckIn(device, now);
     if (refreshSeconds === undefined) {

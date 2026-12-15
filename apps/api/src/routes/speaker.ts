@@ -2,9 +2,9 @@ import { speakerAnnounceSchema } from "@homecal/shared";
 import { and, eq, inArray } from "drizzle-orm";
 import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
-import type { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { householdDevices } from "../db/schema.js";
+import type { Session } from "../middleware/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 import { createAnnounceRateLimiter } from "../middleware/rate-limit.js";
 import { getOrCreateDigestSettings } from "../services/digest-settings.js";
@@ -16,8 +16,6 @@ import {
 } from "../services/household-devices.js";
 import { isQuietAt, quietWindowsFor } from "../services/local-time.js";
 import { queueAnnouncement } from "../services/speaker-sync.js";
-
-type Session = typeof auth.$Infer.Session;
 
 /**
  * Speaker announce API for other home apps (Phase 26): homework,
