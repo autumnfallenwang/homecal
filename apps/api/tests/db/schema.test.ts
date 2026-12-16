@@ -1,16 +1,13 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
-  accounts,
   deviceTokens,
   eventAssignees,
   eventLogs,
   eventReminders,
   events,
   series,
-  sessions,
   users,
-  verifications,
 } from "../../src/db/schema.js";
 
 describe("schema", () => {
@@ -19,9 +16,6 @@ describe("schema", () => {
       expect(getTableName(users)).toBe("users");
       expect(getTableName(events)).toBe("events");
       expect(getTableName(eventLogs)).toBe("event_logs");
-      expect(getTableName(sessions)).toBe("sessions");
-      expect(getTableName(accounts)).toBe("accounts");
-      expect(getTableName(verifications)).toBe("verifications");
       expect(getTableName(eventAssignees)).toBe("event_assignees");
       expect(getTableName(eventReminders)).toBe("event_reminders");
       expect(getTableName(deviceTokens)).toBe("device_tokens");
@@ -38,13 +32,10 @@ describe("schema", () => {
           "id",
           "name",
           "email",
-          "emailVerified",
-          "image",
           "color",
           "role",
           "banned",
           "banReason",
-          "banExpires",
           "createdAt",
           "updatedAt",
         ]),
@@ -61,80 +52,11 @@ describe("schema", () => {
     });
   });
 
-  describe("sessions table", () => {
-    const columns = getTableColumns(sessions);
-
-    it("has all required columns", () => {
-      expect(Object.keys(columns)).toEqual(
-        expect.arrayContaining([
-          "id",
-          "userId",
-          "token",
-          "expiresAt",
-          "ipAddress",
-          "userAgent",
-          "impersonatedBy",
-          "createdAt",
-          "updatedAt",
-        ]),
-      );
-    });
-
-    it("has uuid primary key with default", () => {
-      expect(columns.id.dataType).toBe("string");
-      expect(columns.id.hasDefault).toBe(true);
-    });
-  });
-
-  describe("accounts table", () => {
-    const columns = getTableColumns(accounts);
-
-    it("has all required columns", () => {
-      expect(Object.keys(columns)).toEqual(
-        expect.arrayContaining([
-          "id",
-          "userId",
-          "accountId",
-          "providerId",
-          "accessToken",
-          "refreshToken",
-          "accessTokenExpiresAt",
-          "refreshTokenExpiresAt",
-          "scope",
-          "idToken",
-          "password",
-          "createdAt",
-          "updatedAt",
-        ]),
-      );
-    });
-
-    it("has uuid primary key with default", () => {
-      expect(columns.id.dataType).toBe("string");
-      expect(columns.id.hasDefault).toBe(true);
-    });
-  });
-
-  describe("verifications table", () => {
-    const columns = getTableColumns(verifications);
-
-    it("has all required columns", () => {
-      expect(Object.keys(columns)).toEqual(
-        expect.arrayContaining([
-          "id",
-          "identifier",
-          "value",
-          "expiresAt",
-          "createdAt",
-          "updatedAt",
-        ]),
-      );
-    });
-
-    it("has uuid primary key with default", () => {
-      expect(columns.id.dataType).toBe("string");
-      expect(columns.id.hasDefault).toBe(true);
-    });
+  it("Better Auth's sessions, accounts and verifications are gone (Phase 27 cleanup)", async () => {
+    const schema = await import("../../src/db/schema.js");
+    for (const table of ["sessions", "accounts", "verifications"])
+      expect(table in schema).toBe(false);
+    expect("apikeys" in schema).toBe(true);
   });
 
   describe("events table", () => {

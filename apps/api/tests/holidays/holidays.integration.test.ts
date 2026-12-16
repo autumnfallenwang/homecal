@@ -24,9 +24,6 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.delete(schema.sessions);
-  await db.delete(schema.accounts);
-  await db.delete(schema.verifications);
   await db.delete(schema.users);
 });
 

@@ -25,9 +25,6 @@ updates:
           - "hono"
           - "@hono/*"
           - "hono-rate-limiter"
-      better-auth:
-        patterns:
-          - "better-auth"
       drizzle:
         patterns:
           - "drizzle-orm"

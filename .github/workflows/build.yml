@@ -73,17 +73,13 @@ jobs:
             ghcr.io/autumnfallenwang/homecal-${{ matrix.component }}:latest
             ghcr.io/autumnfallenwang/homecal-${{ matrix.component }}:${{ github.sha }}
           # Only the web image bakes browser-side URLs into the client bundle
-          # (Next.js inlines NEXT_PUBLIC_* at build time). The web build needs
-          # both URLs:
+          # (Next.js inlines NEXT_PUBLIC_* at build time). The web build needs:
           #   - NEXT_PUBLIC_API_URL: fallback for Next.js's rewrite proxy
           #     (the chart overrides this at runtime with API_URL=http://homecal-api,
           #     internal Service DNS — see next.config.ts).
-          #   - NEXT_PUBLIC_AUTH_URL: Better Auth client baseURL, browser-side
-          #     direct calls to /api/auth/* (bypasses the rewrite).
           # API image needs no build args.
           build-args: |
             ${{ matrix.component == 'web' && 'NEXT_PUBLIC_API_URL=http://homecal-api.arch.internal' || '' }}
-            ${{ matrix.component == 'web' && 'NEXT_PUBLIC_AUTH_URL=http://homecal-api.arch.internal' || '' }}
             ${{ matrix.component == 'web' && 'API_URL=http://homecal-api' || '' }}
           # Separate cache scopes — api and web have unrelated dep trees,
           # sharing one cache would thrash constantly.
@@ -119,7 +115,7 @@ jobs:
 
           # Single yq write rewrites both api.image.tag and web.image.tag —
           # ArgoCD rolls api + web together (they're built from the same SHA;
-          # the web bundle bakes NEXT_PUBLIC_AUTH_URL at build time, contract
+          # the web bundle bakes NEXT_PUBLIC_API_URL at build time, contract
           # evolves in lockstep). Per homenews gotcha #3: yq, not sed.
           # yq (mike farah v4) is preinstalled on ubuntu-latest.
           yq -i '

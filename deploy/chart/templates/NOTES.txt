@@ -25,7 +25,7 @@ Ops notes:
     when it bites.
   - llmgw: reached via in-cluster Service DNS at LLM_GATEWAY_URL=http://llmgw.llmgw.
     No more host-network workaround.
-  - Real secrets (BETTER_AUTH_SECRET, EMAIL_PASSWORD, APNS_PRIVATE_KEY, POSTGRES_PASSWORD)
+  - Real secrets (HOMEPORTAL_APP_SECRET, EMAIL_PASSWORD, APNS_PRIVATE_KEY, POSTGRES_PASSWORD)
     live in the homecal-secrets Secret, created out-of-band (NOT committed). Swap to
     Sealed Secrets later as a no-downtime env-source change.
   - Schema migrations run via a Helm pre-install/pre-upgrade Job using drizzle-kit

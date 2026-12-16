@@ -15,13 +15,11 @@ export const users = pgTable("users", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
   email: text().notNull().unique(),
-  emailVerified: boolean().notNull().default(false),
-  image: text(),
   color: text().notNull(),
   role: text().notNull().default("user"),
+  // A paused service account: its keys stop working (services/api-keys.ts).
   banned: boolean().default(false),
   banReason: text(),
-  banExpires: timestamp({ withTimezone: true }),
   // Phase 17: distinguishes "service accounts" (other apps calling HomeCal
   // via API key) from real family members. Service accounts never appear in
   // /api/users (the calendar member filter) and have a different UI surface
@@ -56,51 +54,8 @@ export const users = pgTable("users", {
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 
-// Better Auth's tables. Since Phase 27 nothing reads sessions, accounts or
-// verifications (people sign in to homeportal); they stay one release so the
-// old image can come back, and the cleanup release drops them. apikeys stays:
-// homecal checks its own keys (services/api-keys.ts).
-export const sessions = pgTable("sessions", {
-  id: uuid().primaryKey().defaultRandom(),
-  userId: uuid()
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  token: text().notNull().unique(),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
-  ipAddress: text(),
-  userAgent: text(),
-  impersonatedBy: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
-
-export const accounts = pgTable("accounts", {
-  id: uuid().primaryKey().defaultRandom(),
-  userId: uuid()
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  accountId: text().notNull(),
-  providerId: text().notNull(),
-  accessToken: text(),
-  refreshToken: text(),
-  accessTokenExpiresAt: timestamp({ withTimezone: true }),
-  refreshTokenExpiresAt: timestamp({ withTimezone: true }),
-  scope: text(),
-  idToken: text(),
-  password: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
-
-export const verifications = pgTable("verifications", {
-  id: uuid().primaryKey().defaultRandom(),
-  identifier: text().notNull(),
-  value: text().notNull(),
-  expiresAt: timestamp({ withTimezone: true }).notNull(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-});
-
+// apikeys keeps Better Auth's format: homecal checks its own keys (services/api-keys.ts). Better Auth's sessions,
+// accounts and verifications went in the Phase 27 cleanup release.
 export const series = pgTable("series", {
   id: uuid().primaryKey().defaultRandom(),
   startDate: text().notNull(),
@@ -431,21 +386,11 @@ export const usersRelations = relations(users, ({ many }) => ({
   eventLogs: many(eventLogs),
   eventAssignees: many(eventAssignees),
   deviceTokens: many(deviceTokens),
-  sessions: many(sessions),
-  accounts: many(accounts),
   apikeyss: many(apikeys),
 }));
 
 export const apikeysRelations = relations(apikeys, ({ one }) => ({
   user: one(users, { fields: [apikeys.userId], references: [users.id] }),
-}));
-
-export const sessionsRelations = relations(sessions, ({ one }) => ({
-  user: one(users, { fields: [sessions.userId], references: [users.id] }),
-}));
-
-export const accountsRelations = relations(accounts, ({ one }) => ({
-  user: one(users, { fields: [accounts.userId], references: [users.id] }),
 }));
 
 export const seriesRelations = relations(series, ({ many }) => ({

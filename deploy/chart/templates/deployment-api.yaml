@@ -51,14 +51,6 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.secrets.name }}
                   key: HOMEPORTAL_APP_SECRET
-            # ⚠️ Before Phase 27 only: the image that runs while Argo CD applies
-            # this chart, before CI bumps the tag. The cleanup release removes it
-            # (with BETTER_AUTH_URL and COOKIE_DOMAIN in values.yaml).
-            - name: BETTER_AUTH_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.secrets.name }}
-                  key: BETTER_AUTH_SECRET
             - name: EMAIL_FROM
               valueFrom:
                 secretKeyRef:

@@ -51,9 +51,6 @@ beforeEach(async () => {
   await db.delete(schema.eventAssignees);
   await db.delete(schema.eventLogs);
   await db.delete(schema.events);
-  await db.delete(schema.sessions);
-  await db.delete(schema.accounts);
-  await db.delete(schema.verifications);
   await db.delete(schema.users);
 });
 

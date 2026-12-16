@@ -15,7 +15,6 @@
 #   DATABASE_URL         postgres://homecal:<password>@homecal-db:5432/homecal_prod
 #   HOMEPORTAL_APP_SECRET  homecal's app secret from the portal (Admin → Apps → Calendar), Phase 27
 #   POSTGRES_PASSWORD    same password as in DATABASE_URL (initdb consumes it)
-#   BETTER_AUTH_SECRET   until the Phase 27 cleanup release only (the old image needs it)
 # Optional:
 #   EMAIL_PASSWORD       Gmail app password
 #   APNS_PRIVATE_KEY     contents of the .p8 cert (multi-line OK)
