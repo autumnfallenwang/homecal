@@ -681,7 +681,7 @@ Any calendar event can ring through a speaker, and other home apps can make anno
 
 **Out of scope for Phase 26**: speaker reminders in the iOS app (web first); push delivery (APNs not live); Piper TTS.
 
-### Phase 27 — Family members sign in through homeportal
+### Phase 27 — Family members sign in through homeportal ✅
 
 The family's apps share one sign-in, homeportal (its `docs/app-migration.md`, M12). HomeCal stops keeping passwords.
 
@@ -699,7 +699,7 @@ The family's apps share one sign-in, homeportal (its `docs/app-migration.md`, M1
 168. API: portal check + member row (`middleware/auth.ts`, `services/members.ts`), own key check and minting (`services/api-keys.ts`), the family sync, `GET/PATCH /api/v1/users/me`, `GET /api/v1/admin/members`, `PATCH /api/v1/admin/members/:id`, service-account `PATCH`/`DELETE`; recipients skip inactive members; Better Auth removed.
 169. Web: session gate (portal sign-in and back, "no access", waits while the portal or API is down; the calendar mounts only once signed in), account dialog without email/password, "Back to the portal", Family tab and member drawer, service-account drawer on the new routes.
 170. Tests: a stand-in portal for every test file; portal path, keys (a Better Auth-made fixture), the family sync, admin routes; mutations of the key and sync rules.
-171. Cleanup release (later): drop Better Auth's tables and columns, `BETTER_AUTH_*` and `COOKIE_DOMAIN`.
+171. Cleanup release (released 2026-12-15, `222634d`): migration 0018 dropped `sessions`, `accounts`, `verifications` and the Better Auth-only `users` columns (`emailVerified`, `image`, `banExpires`); `apikeys`, `email`, `role` and `banned` stay. `BETTER_AUTH_*`, `COOKIE_DOMAIN` and the `NEXT_PUBLIC_AUTH_URL` build arg went; `BETTER_AUTH_SECRET` left the cluster secret. Live: 19 migrations, every event kept, the four members linked, both machine keys in use. The live database was backed up first.
 
 ### Backlog — Future Enhancements (deferred)
 - iOS LocalConfig.swift update post Phase-19 cutover — point at homecal-api.arch.internal; requires LAN DNS resolution on device
